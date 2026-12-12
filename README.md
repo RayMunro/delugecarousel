@@ -50,15 +50,23 @@ again.
 
 ## Install on Unraid
 
-1. In Unraid open the **Docker** tab settings and add this line to **Template repositories**:
+### From Community Applications
 
-   ```
-   https://github.com/RayMunro/HackerHog
+Open the **Apps** tab, search for **Deluge Carousel** and click **Install**. Then
+fill in **Deluge web URL** and **Deluge web password** and click **Apply**.
+
+### By hand, if it is not listed in Apps yet
+
+1. Open the Unraid terminal and fetch the template:
+
+   ```bash
+   wget -O /boot/config/plugins/dockerMan/templates-user/my-delugecarousel.xml https://raw.githubusercontent.com/RayMunro/HackerHog/main/templates/delugecarousel.xml
    ```
 
 2. On the **Docker** tab choose **Add Container** and select **delugecarousel** from the template list.
 3. Fill in **Deluge web URL** and **Deluge web password**, then click **Apply**.
-4. Open the WebUI from the container's menu, or go to `http://YOUR-SERVER-IP:8113`.
+
+Open the WebUI from the container's menu, or go to `http://YOUR-SERVER-IP:8113`.
 
 No appdata folder is needed. All settings live in the container template.
 
