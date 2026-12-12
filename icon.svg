@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Deluge Carousel icon. Copyright © 2026 Ray Munro. -->
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#3d94e8"/><stop offset="1" stop-color="#123a73"/>
+  </linearGradient></defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g fill="none" stroke="#fff" stroke-width="38" stroke-linecap="round">
+    <path d="M 108.3 201.6 A 157 157 0 0 1 367 145"/>
+    <path d="M 403.7 310.4 A 157 157 0 0 1 145 367"/>
+  </g>
+  <path d="M 404 183 L 406.8 98.6 L 325.8 182.4 Z" fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M 108 329 L 105.2 413.4 L 186.2 329.6 Z" fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M 232 176 h 48 v 78 h 42 L 256 330 L 190 254 h 42 Z" fill="#8fe3ff" stroke="#8fe3ff" stroke-width="12" stroke-linejoin="round"/>
+</svg>

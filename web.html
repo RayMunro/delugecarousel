@@ -1,0 +1,259 @@
+<!doctype html>
+<!-- Deluge Carousel. Copyright © 2026 Ray Munro. SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deluge Carousel</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --border: rgba(11,11,11,.10); --series: #2a78d6; --track: #cde2fb;
+  --good: #0ca30c; --warning: #fab219; --critical: #d03b3b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #fff; --ink2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --border: rgba(255,255,255,.10); --series: #3987e5; --track: #104281;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main, header, footer { max-width: 70rem; margin: 0 auto; padding: 0 1rem; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding-top: 1.25rem; }
+header img { width: 32px; height: 32px; }
+h1 { font-size: 1.35rem; margin: 0; flex: 1; }
+h2 { font-size: 1rem; margin: 0 0 .5rem; }
+.pill { border: 1px solid var(--border); background: var(--surface); border-radius: 99px; padding: .2rem .7rem; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .4rem; background: var(--muted); }
+.good { background: var(--good); } .warn { background: var(--warning); } .bad { background: var(--critical); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; margin-top: 1rem; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; margin-top: 1rem; }
+.tiles .card { margin-top: 0; }
+.label { color: var(--ink2); }
+.value { font-size: 1.6rem; font-weight: 600; white-space: nowrap; }
+.notice { border-left: 4px solid var(--warning); }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { color: var(--ink2); font-weight: 500; }
+th, td { text-align: left; padding: .45rem .6rem .45rem 0; border-bottom: 1px solid var(--grid); }
+td { font-variant-numeric: tabular-nums; vertical-align: top; }
+td.name { overflow-wrap: anywhere; min-width: 14rem; }
+.bar { height: 6px; border-radius: 3px; background: var(--track); margin-top: .3rem; overflow: hidden; }
+.bar div { height: 100%; background: var(--series); }
+.muted { color: var(--muted); }
+#chart { position: relative; }
+#chart svg { display: block; width: 100%; height: 180px; overflow: visible; }
+#chart text { fill: var(--muted); font-size: 11px; }
+#tip { position: absolute; top: 0; pointer-events: none; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: .25rem .5rem; white-space: nowrap; }
+ul { list-style: none; padding: 0; margin: 0; max-height: 18rem; overflow-y: auto; }
+li { padding: .35rem 0; border-bottom: 1px solid var(--grid); overflow-wrap: anywhere; }
+details summary { cursor: pointer; color: var(--ink2); }
+footer { color: var(--muted); text-align: center; padding-top: 1.5rem; padding-bottom: 2rem; }
+a { color: var(--series); }
+</style>
+</head>
+<body>
+<header>
+  <img alt="" src="/icon.png">
+  <h1>Deluge Carousel</h1>
+  <span class="pill"><span class="dot" id="dot"></span><span id="state">Connecting</span></span>
+  <span class="pill" id="mode"></span>
+</header>
+<main>
+  <div id="notices"></div>
+  <div class="tiles">
+    <div class="card"><div class="label">Downloading now</div><div class="value" id="down">-</div></div>
+    <div class="card"><div class="label">Uploading now</div><div class="value" id="up">-</div></div>
+    <div class="card"><div class="label">Active downloads</div><div class="value" id="nactive">-</div></div>
+    <div class="card"><div class="label">Waiting in queue</div><div class="value" id="nqueue">-</div></div>
+    <div class="card"><div class="label">Moved since start</div><div class="value" id="moves">-</div></div>
+  </div>
+
+  <section class="card">
+    <h2>Download speed, last hour</h2>
+    <div id="chart"></div>
+    <details><summary>Show as a table</summary><div class="scroll"><table><thead><tr><th>Time</th><th>Speed</th></tr></thead><tbody id="speedrows"></tbody></table></div></details>
+  </section>
+
+  <section class="card">
+    <h2>Downloading</h2>
+    <div class="scroll"><table><thead><tr><th>Torrent</th><th>Speed</th><th>Average</th><th>Seeds</th><th>What happens</th></tr></thead><tbody id="active"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Up next</h2>
+    <div class="scroll"><table><thead><tr><th>Queue position</th><th>Torrent</th><th>Done</th></tr></thead><tbody id="queue"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Activity</h2>
+    <ul id="events"></ul>
+  </section>
+
+  <section class="card">
+    <h2>About</h2>
+    <p id="rules"></p>
+    <p class="muted">Version <span id="version"></span>. <a href="/license">Licence</a>. The page refreshes every 5 seconds and Deluge is checked every <span id="interval"></span> seconds.</p>
+  </section>
+</main>
+<footer>Deluge Carousel. Copyright © 2026 Ray Munro. Licensed under GPL-3.0-or-later. <a href="https://github.com/RayMunro/delugecarousel">Source</a></footer>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// Torrent names are untrusted, so text only ever goes in through textContent.
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function speed(bytes) {
+  if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + " MiB/s";
+  return (bytes / 1024).toFixed(0) + " KiB/s";
+}
+const clock = t => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+function fill(body, rows, empty, columns) {
+  if (!rows.length) {
+    const cell = el("td", empty, "muted");
+    cell.colSpan = columns;
+    const row = el("tr");
+    row.append(cell);
+    rows = [row];
+  }
+  body.replaceChildren(...rows);
+}
+function nameCell(name, progress) {
+  const cell = el("td", undefined, "name");
+  const bar = el("div", undefined, "bar");
+  const inner = el("div");
+  inner.style.width = progress + "%";
+  bar.append(inner);
+  cell.append(el("div", name), bar, el("div", progress.toFixed(1) + "% done", "muted"));
+  return cell;
+}
+function outcome(row, data) {
+  const map = {
+    "ok": ["good", "Fast enough, stays"],
+    "slow": ["warn", data.queue.length ? "Slow, moves shortly" : "Slow, but nothing is waiting"],
+    "rotated": ["bad", "Moved to the back"],
+    "would rotate": ["warn", "Would move (dry run)"]
+  };
+  if (row.note === "measuring") {
+    const s = row.seconds_left;
+    return ["", "Measuring, decides in " + (s >= 60 ? Math.ceil(s / 60) + " min" : s + " s")];
+  }
+  return map[row.note] || ["", "Left alone: " + row.note];
+}
+
+let points = [];
+function drawChart() {
+  const box = $("chart");
+  if (points.length < 2) { box.replaceChildren(el("p", "Collecting data.", "muted")); return; }
+  const W = box.clientWidth, H = 180, left = 72, bottom = 18, top = 6;
+  const NS = "http://www.w3.org/2000/svg";
+  const make = (tag, attrs, text) => {
+    const node = document.createElementNS(NS, tag);
+    for (const key in attrs) node.setAttribute(key, attrs[key]);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const peak = Math.max(1024, ...points.map(p => p[1]));
+  const unit = peak >= 1048576 ? 1048576 : 1024;
+  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find(n => n * unit * 2 >= peak) || 5000;
+  const max = step * unit * 2;
+  const first = points[0][0], last = points[points.length - 1][0];
+  const x = t => left + (t - first) / Math.max(1, last - first) * (W - left - 6);
+  const y = v => top + (1 - v / max) * (H - top - bottom);
+  const svg = make("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Download speed over time"});
+  for (const v of [0, max / 2, max]) {
+    svg.append(make("line", {x1: left, x2: W, y1: y(v), y2: y(v), stroke: "var(--grid)"}),
+               make("text", {x: left - 8, y: y(v) + 4, "text-anchor": "end"}, speed(v)));
+  }
+  svg.append(make("text", {x: left, y: H - 2}, clock(first)),
+             make("text", {x: W, y: H - 2, "text-anchor": "end"}, clock(last)));
+  const line = points.map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
+  svg.append(make("polyline", {points: line, fill: "none", stroke: "var(--series)", "stroke-width": 2, "stroke-linejoin": "round"}));
+  const cross = make("line", {y1: top, y2: H - bottom, stroke: "var(--muted)", visibility: "hidden"});
+  const dot = make("circle", {r: 4, fill: "var(--series)", stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden"});
+  const tip = el("div");
+  tip.id = "tip";
+  tip.hidden = true;
+  svg.append(cross, dot);
+  const hide = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointerleave", hide);
+  svg.addEventListener("pointermove", event => {
+    const px = event.clientX - svg.getBoundingClientRect().left;
+    const p = points.reduce((a, b) => Math.abs(x(b[0]) - px) < Math.abs(x(a[0]) - px) ? b : a);
+    cross.setAttribute("x1", x(p[0])); cross.setAttribute("x2", x(p[0]));
+    dot.setAttribute("cx", x(p[0])); dot.setAttribute("cy", y(p[1]));
+    cross.setAttribute("visibility", "visible"); dot.setAttribute("visibility", "visible");
+    tip.textContent = `${speed(p[1])} at ${new Date(p[0] * 1000).toLocaleTimeString()}`;
+    tip.hidden = false;
+    tip.style.left = Math.min(x(p[0]) + 8, W - tip.offsetWidth) + "px";
+  });
+  box.replaceChildren(svg, tip);
+}
+
+function show(data) {
+  const ready = data.checked !== null;
+  $("dot").className = "dot " + (data.error ? "bad" : ready ? "good" : "");
+  $("state").textContent = data.error ? "Cannot reach Deluge" : ready ? "Connected, checked " + data.checked.slice(11) : "Connecting";
+  $("mode").textContent = data.dry_run ? "Dry run: nothing is changed" : "Live: rotating";
+  const notices = (data.error ? [data.error] : []).concat(data.warnings);
+  $("notices").replaceChildren(...notices.map(text => el("div", text, "card notice")));
+  $("down").textContent = ready ? speed(data.download) : "-";
+  $("up").textContent = ready ? speed(data.upload) : "-";
+  $("nactive").textContent = data.active.length;
+  $("nqueue").textContent = data.queue.length;
+  $("moves").textContent = data.moves;
+
+  fill($("active"), data.active.map(row => {
+    const tr = el("tr"), [colour, text] = outcome(row, data), what = el("td");
+    what.append(el("span", undefined, "dot " + colour), text);
+    tr.append(nameCell(row.name, row.progress), el("td", speed(row.rate)),
+              el("td", row.average === null ? "-" : speed(row.average)), el("td", row.seeds), what);
+    return tr;
+  }), "Nothing is downloading.", 5);
+
+  fill($("queue"), data.queue.slice(0, 50).map(row => {
+    const tr = el("tr");
+    tr.append(el("td", row.position), el("td", row.name, "name"), el("td", row.progress.toFixed(1) + "%"));
+    return tr;
+  }), "Nothing is waiting.", 3);
+
+  $("events").replaceChildren(...(data.events.length
+    ? data.events.map(([when, what]) => el("li", when + "  " + what))
+    : [el("li", "No torrents have been moved yet.", "muted")]));
+
+  points = data.speeds;
+  if (!$("chart").matches(":hover")) drawChart();
+  fill($("speedrows"), points.filter((_, i) => (points.length - 1 - i) % 6 === 0).reverse().map(p => {
+    const tr = el("tr");
+    tr.append(el("td", new Date(p[0] * 1000).toLocaleTimeString()), el("td", speed(p[1])));
+    return tr;
+  }), "No data yet.", 2);
+
+  $("rules").textContent = `A download that averages under ${speed(data.min_speed)} for ${data.window / 60} ${data.window === 60 ? "minute" : "minutes"} is moved to the back of the queue, as long as another torrent is waiting. Nothing is ever deleted, and paused torrents are left alone.`;
+  $("version").textContent = data.version;
+  $("interval").textContent = data.interval;
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("/api/status", {cache: "no-store"});
+    show(await response.json());
+  } catch {
+    $("dot").className = "dot bad";
+    $("state").textContent = "Deluge Carousel is not responding";
+  }
+  setTimeout(refresh, 5000);
+}
+addEventListener("resize", drawChart);
+refresh();
+</script>
+</body>
+</html>

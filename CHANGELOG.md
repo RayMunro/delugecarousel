@@ -1,0 +1,9 @@
+# Changelog
+
+## 1.0.0 (2026-12-12)
+
+- First version of Deluge Carousel. Slow and stalled Deluge downloads are moved to the back of the queue so waiting torrents get a turn.
+- Web interface showing download and upload speed, the last hour as a chart, what each download is about to do, the queue and recent activity.
+- Dry run mode, on by default.
+- Docker image for amd64 and arm64, listed in the HackerHog Community Applications repository.
+- User guide with screenshot, settings reference and troubleshooting.
