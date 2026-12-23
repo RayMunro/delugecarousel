@@ -10,6 +10,7 @@ Standard library only.
 
 import gzip
 import json
+import math
 import os
 import sys
 import threading
@@ -20,7 +21,7 @@ from http.cookiejar import CookieJar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 COPYRIGHT = "Copyright © 2026 Ray Munro. Licensed under GPL-3.0-or-later."
 HERE = Path(__file__).resolve().parent
 
@@ -33,6 +34,14 @@ FIELDS = [
 
 def log(message):
     print(time.strftime("%Y-%m-%d %H:%M:%S"), message, flush=True)
+
+
+def valid_speed(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("Speed must be a number")
+    if not math.isfinite(value) or not 0 <= value <= 1_000_000:
+        raise ValueError("Speed must be between 0 and 1000000 KiB/s")
+    return float(value)
 
 
 class Settings:
@@ -49,7 +58,13 @@ class Settings:
 
         self.url = (env.get("DELUGE_URL", "").strip() or "http://localhost:8112").rstrip("/")
         self.password = env.get("DELUGE_PASSWORD", "")
-        self.min_speed = number("MIN_SPEED_KBPS", 20, 0) * 1024
+        # The container setting. A speed saved from the web page overrides it
+        # until the container setting is changed.
+        self.default_min_speed = number("MIN_SPEED_KBPS", 20, 0) * 1024
+        self.min_speed = self.default_min_speed
+        self.file = Path(env.get("CONFIG_DIR", "").strip() or "/config") / "settings.json"
+        self.saved = False
+        self.load()
         self.window = number("STALL_MINUTES", 10, 1) * 60
         self.interval = number("CHECK_SECONDS", 10, 5)
         self.max_per_cycle = int(number("MAX_ROTATIONS", 3, 1))
@@ -59,6 +74,31 @@ class Settings:
         self.exclude_label = env.get("EXCLUDE_LABEL", "").strip().lower()
         self.dry_run = env.get("DRY_RUN", "true").strip().lower() not in ("false", "0", "no", "off")
         self.web_port = int(number("WEB_PORT", 8113, 0))
+
+    def load(self):
+        try:
+            data = json.loads(self.file.read_text())
+            if data["container_value"] * 1024 == self.default_min_speed:
+                self.min_speed = valid_speed(data["min_speed_kbps"]) * 1024
+                self.saved = True
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # nothing saved yet, or the file is unreadable
+
+    def set_min_speed(self, kbps):
+        """Apply a new slow speed now, and keep it if /config is writable."""
+        kbps = valid_speed(kbps)
+        self.min_speed = kbps * 1024
+        data = {"min_speed_kbps": kbps, "container_value": self.default_min_speed / 1024}
+        try:
+            if not self.file.parent.is_dir():
+                raise OSError("no config folder")
+            temp = self.file.with_suffix(".tmp")
+            temp.write_text(json.dumps(data))
+            temp.replace(self.file)
+            self.saved = True
+        except OSError:
+            self.saved = False
+        log(f"Slow speed set to {kbps:g} KiB/s" + ("" if self.saved else " (until restart)"))
 
 
 class Deluge:
@@ -274,6 +314,31 @@ def serve(rotator, port):
             self.end_headers()
             self.wfile.write(body)
 
+        def do_POST(self):
+            if self.path != "/api/settings":
+                self.send_error(404)
+                return
+            # Other websites cannot send this content type here without
+            # permission, which stops them changing the setting.
+            if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                self.send_error(415)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if not 0 < length <= 1000:
+                    raise ValueError("Bad request size")
+                rotator.settings.set_min_speed(
+                    json.loads(self.rfile.read(length))["min_speed_kbps"])
+            except (ValueError, KeyError, TypeError):
+                self.send_error(400, "Speed must be a number from 0 to 1000000")
+                return
+            body = json.dumps({"saved": rotator.settings.saved}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def log_message(self, *args):
             pass
 
@@ -282,7 +347,22 @@ def serve(rotator, port):
     return server
 
 
+def drop_root(folder="/config"):
+    """Hand the config folder to Unraid's nobody:users, then stop being root."""
+    if not hasattr(os, "getuid") or os.getuid() != 0:
+        return
+    uid, gid = int(os.environ.get("PUID", 99)), int(os.environ.get("PGID", 100))
+    if os.path.isdir(folder):
+        for path in (folder, os.path.join(folder, "settings.json")):
+            if os.path.exists(path):
+                os.chown(path, uid, gid)
+    os.setgroups([])
+    os.setgid(gid)
+    os.setuid(uid)
+
+
 def main():
+    drop_root(os.environ.get("CONFIG_DIR", "").strip() or "/config")
     settings = Settings()
     rotator = Rotator(settings, Deluge(settings.url, settings.password))
     if settings.web_port:

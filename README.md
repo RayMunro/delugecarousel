@@ -68,7 +68,9 @@ fill in **Deluge web URL** and **Deluge web password** and click **Apply**.
 
 Open the WebUI from the container's menu, or go to `http://YOUR-SERVER-IP:8113`.
 
-No appdata folder is needed. All settings live in the container template.
+The template maps `/mnt/user/appdata/delugecarousel` to `/config`, where the
+speed you set on the web page is kept. If you installed version 1.0, edit the
+container, choose **Add another Path**, and map that folder to `/config`.
 
 ## First-time setup
 
@@ -116,7 +118,10 @@ The **What happens** column reads:
 | Left alone: excluded by label | It has your excluded label |
 | Left alone: not auto managed | Deluge's queue does not control it |
 
-The page is for watching only. Settings are changed in the container.
+**Rotation threshold:** type a speed in KiB/s and click **Save**. It applies at
+the next check, with no restart. It is kept in `/config/settings.json` and used
+instead of the container's **Slow below** setting, until you change that setting.
+Other settings are changed in the container.
 
 ## Settings reference
 
@@ -179,8 +184,8 @@ DELUGE_URL=http://192.168.1.10:8112 DELUGE_PASSWORD=yourpassword python3 carouse
 **Update:** on the Unraid **Docker** tab, use **Check for Updates**, then
 **update** on the container. Your settings are kept.
 
-**Remove:** remove the container. Nothing is written to your appdata share, and
-torrents stay in Deluge in their current queue order.
+**Remove:** remove the container and, if you like, its appdata folder. Torrents
+stay in Deluge in their current queue order.
 
 ## Troubleshooting
 
@@ -207,9 +212,9 @@ docker logs delugecarousel
 
 - Deluge Carousel talks only to your Deluge web UI. It sends nothing anywhere else.
 - The only change it makes to your torrents is moving them to the back of the queue.
-- The web interface has **no password** and shows torrent names. Keep it on your home network and do not expose it to the internet.
+- The web interface has **no password**, shows torrent names and lets anyone who can open it change the rotation threshold. Keep it on your home network and do not expose it to the internet.
 - The Deluge password is stored in the container template, as with other Unraid containers.
-- The container runs as an unprivileged user and mounts no folders.
+- The container mounts only its `/config` folder. It starts as root to take ownership of that folder, then runs as `PUID:PGID` (99:100).
 
 ## Limitations
 

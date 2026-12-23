@@ -4,8 +4,10 @@
 
 import gzip
 import json
+import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -77,10 +79,13 @@ class RotatorTest(unittest.TestCase):
         self.addCleanup(self.mock.server.server_close)
         self.addCleanup(self.mock.server.shutdown)
         self.now = 0
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.config_dir = folder.name
 
     def make(self, **env):
         env = {"DELUGE_URL": self.mock.url, "DELUGE_PASSWORD": "secret",
-               "DRY_RUN": "false", **env}
+               "DRY_RUN": "false", "CONFIG_DIR": self.config_dir, **env}
         settings = carousel.Settings(env)
         client = carousel.Deluge(settings.url, settings.password)
         return carousel.Rotator(settings, client, clock=lambda: self.now)
@@ -188,6 +193,46 @@ class RotatorTest(unittest.TestCase):
         self.assertIn("GNU GENERAL PUBLIC LICENSE", get("/license"))
         with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/icon.png") as response:
             self.assertEqual(response.headers["Content-Type"], "image/png")
+    def post(self, port, body, kind="application/json"):
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/settings", data=body, headers={"Content-Type": kind})
+        with urllib.request.urlopen(request) as response:
+            return json.loads(response.read())
+
+    def test_threshold_set_from_web_page_is_used_and_kept(self):
+        self.mock.add("modest")
+        self.mock.add("next", "Queued")
+        r = self.make()
+        server = carousel.serve(r, 0)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        reply = self.post(server.server_port, b'{"min_speed_kbps": 100}')
+        self.assertTrue(reply["saved"])
+        self.run_for(r, 10, {"modest": 50 * 1024})
+        self.assertEqual(self.mock.moved, [["modest"]])
+        self.assertEqual(self.make().settings.min_speed, 100 * 1024)
+        # Changing the container setting takes over again.
+        self.assertEqual(self.make(MIN_SPEED_KBPS="30").settings.min_speed, 30 * 1024)
+
+    def test_bad_threshold_requests_are_refused(self):
+        r = self.make()
+        server = carousel.serve(r, 0)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        for body, kind in ((b'{"min_speed_kbps": -1}', "application/json"),
+                           (b'{"min_speed_kbps": NaN}', "application/json"),
+                           (b'{"min_speed_kbps": "5"}', "application/json"),
+                           (b'[]', "application/json"),
+                           (b'{"min_speed_kbps": 5}', "text/plain")):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.post(server.server_port, body, kind)
+            caught.exception.close()
+        self.assertEqual(r.settings.min_speed, 20 * 1024)
+
+    def test_without_config_folder_applies_but_is_not_kept(self):
+        settings = self.make(CONFIG_DIR=self.config_dir + "/missing").settings
+        settings.set_min_speed(40)
+        self.assertEqual((settings.min_speed, settings.saved), (40 * 1024, False))
 
 
 if __name__ == "__main__":

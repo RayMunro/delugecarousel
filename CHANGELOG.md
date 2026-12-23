@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0 (2026-12-23)
+
+- The speed below which a download is rotated can now be set on the web page. It applies without a restart and is kept in `/config`.
+
 ## 1.0.0 (2026-12-12)
 
 - First version of Deluge Carousel. Slow and stalled Deluge downloads are moved to the back of the queue so waiting torrents get a turn.

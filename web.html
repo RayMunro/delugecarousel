@@ -53,6 +53,9 @@ li { padding: .35rem 0; border-bottom: 1px solid var(--grid); overflow-wrap: any
 details summary { cursor: pointer; color: var(--ink2); }
 footer { color: var(--muted); text-align: center; padding-top: 1.5rem; padding-bottom: 2rem; }
 a { color: var(--series); }
+input, button { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--muted); border-radius: 6px; padding: .3rem .6rem; }
+input { width: 7rem; }
+button { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -71,6 +74,16 @@ a { color: var(--series); }
     <div class="card"><div class="label">Waiting in queue</div><div class="value" id="nqueue">-</div></div>
     <div class="card"><div class="label">Moved since start</div><div class="value" id="moves">-</div></div>
   </div>
+
+  <section class="card">
+    <h2>Rotation threshold</h2>
+    <form id="settings">
+      <label for="threshold">Move downloads that average under</label>
+      <input id="threshold" type="number" min="0" max="1000000" step="any" required> KiB/s
+      <button>Save</button>
+    </form>
+    <p class="muted" id="saved" role="status"></p>
+  </section>
 
   <section class="card">
     <h2>Download speed, last hour</h2>
@@ -150,6 +163,22 @@ function outcome(row, data) {
 }
 
 let points = [];
+let editing = false;  // stops the refresh overwriting what is being typed
+$("threshold").addEventListener("input", () => { editing = true; });
+$("settings").addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    const response = await fetch("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({min_speed_kbps: Number($("threshold").value)})});
+    if (!response.ok) throw new Error();
+    const saved = (await response.json()).saved;
+    editing = false;
+    $("saved").textContent = saved ? "Saved." :
+      "Applied, but it will be lost on restart. Add a /config folder to the container to keep it.";
+  } catch {
+    $("saved").textContent = "That did not save.";
+  }
+});
 function drawChart() {
   const box = $("chart");
   if (points.length < 2) { box.replaceChildren(el("p", "Collecting data.", "muted")); return; }
@@ -237,6 +266,7 @@ function show(data) {
     return tr;
   }), "No data yet.", 2);
 
+  if (!editing && document.activeElement !== $("threshold")) $("threshold").value = data.min_speed / 1024;
   $("rules").textContent = `A download that averages under ${speed(data.min_speed)} for ${data.window / 60} ${data.window === 60 ? "minute" : "minutes"} is moved to the back of the queue, as long as another torrent is waiting. Nothing is ever deleted, and paused torrents are left alone.`;
   $("version").textContent = data.version;
   $("interval").textContent = data.interval;

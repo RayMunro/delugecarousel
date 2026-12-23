@@ -11,7 +11,9 @@ ENV PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY carousel.py web.html icon.png LICENSE ./
 
-USER nobody
+# Starts as root only to take ownership of /config, then drops to PUID:PGID.
+RUN mkdir /config
+VOLUME /config
 EXPOSE 8113
 
 HEALTHCHECK --interval=60s --timeout=5s --start-period=15s \
