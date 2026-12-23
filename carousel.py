@@ -21,7 +21,7 @@ from http.cookiejar import CookieJar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 COPYRIGHT = "Copyright © 2026 Ray Munro. Licensed under GPL-3.0-or-later."
 HERE = Path(__file__).resolve().parent
 

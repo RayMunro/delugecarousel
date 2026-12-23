@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0 (2026-12-23)
+
+- The rotation threshold can be entered in KiB/s or MiB/s. The page remembers which you chose.
+
 ## 1.1.0 (2026-12-23)
 
 - The speed below which a download is rotated can now be set on the web page. It applies without a restart and is kept in `/config`.

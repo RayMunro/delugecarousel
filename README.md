@@ -118,7 +118,7 @@ The **What happens** column reads:
 | Left alone: excluded by label | It has your excluded label |
 | Left alone: not auto managed | Deluge's queue does not control it |
 
-**Rotation threshold:** type a speed in KiB/s and click **Save**. It applies at
+**Rotation threshold:** type a speed, choose **KiB/s** or **MiB/s** and click **Save**. It applies at
 the next check, with no restart. It is kept in `/config/settings.json` and used
 instead of the container's **Slow below** setting, until you change that setting.
 Other settings are changed in the container.

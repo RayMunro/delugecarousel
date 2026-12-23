@@ -53,7 +53,7 @@ li { padding: .35rem 0; border-bottom: 1px solid var(--grid); overflow-wrap: any
 details summary { cursor: pointer; color: var(--ink2); }
 footer { color: var(--muted); text-align: center; padding-top: 1.5rem; padding-bottom: 2rem; }
 a { color: var(--series); }
-input, button { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--muted); border-radius: 6px; padding: .3rem .6rem; }
+input, select, button { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--muted); border-radius: 6px; padding: .3rem .6rem; }
 input { width: 7rem; }
 button { cursor: pointer; }
 </style>
@@ -79,7 +79,11 @@ button { cursor: pointer; }
     <h2>Rotation threshold</h2>
     <form id="settings">
       <label for="threshold">Move downloads that average under</label>
-      <input id="threshold" type="number" min="0" max="1000000" step="any" required> KiB/s
+      <input id="threshold" type="number" min="0" step="any" required>
+      <select id="unit" aria-label="Speed unit">
+        <option value="1">KiB/s</option>
+        <option value="1024">MiB/s</option>
+      </select>
       <button>Save</button>
     </form>
     <p class="muted" id="saved" role="status"></p>
@@ -165,14 +169,32 @@ function outcome(row, data) {
 let points = [];
 let editing = false;  // stops the refresh overwriting what is being typed
 $("threshold").addEventListener("input", () => { editing = true; });
+
+// The speed is always sent and stored in KiB/s. The unit is only how this browser shows it.
+let currentKib = null;
+function showThreshold() {
+  const factor = Number($("unit").value);
+  $("threshold").max = 1000000 / factor;
+  if (currentKib !== null) $("threshold").value = Number((currentKib / factor).toFixed(3));
+}
+try { if (localStorage.getItem("unit") === "1024") $("unit").value = "1024"; } catch {}
+showThreshold();
+$("unit").addEventListener("change", () => {
+  try { localStorage.setItem("unit", $("unit").value); } catch {}
+  // A number being typed is left as it is, so it means the newly chosen unit.
+  if (editing) $("threshold").max = 1000000 / Number($("unit").value);
+  else showThreshold();
+});
 $("settings").addEventListener("submit", async event => {
   event.preventDefault();
+  const kib = Number($("threshold").value) * Number($("unit").value);
   try {
     const response = await fetch("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({min_speed_kbps: Number($("threshold").value)})});
+      body: JSON.stringify({min_speed_kbps: kib})});
     if (!response.ok) throw new Error();
     const saved = (await response.json()).saved;
     editing = false;
+    currentKib = kib;
     $("saved").textContent = saved ? "Saved." :
       "Applied, but it will be lost on restart. Add a /config folder to the container to keep it.";
   } catch {
@@ -266,7 +288,10 @@ function show(data) {
     return tr;
   }), "No data yet.", 2);
 
-  if (!editing && document.activeElement !== $("threshold")) $("threshold").value = data.min_speed / 1024;
+  if (!editing && document.activeElement !== $("threshold")) {
+    currentKib = data.min_speed / 1024;
+    showThreshold();
+  }
   $("rules").textContent = `A download that averages under ${speed(data.min_speed)} for ${data.window / 60} ${data.window === 60 ? "minute" : "minutes"} is moved to the back of the queue, as long as another torrent is waiting. Nothing is ever deleted, and paused torrents are left alone.`;
   $("version").textContent = data.version;
   $("interval").textContent = data.interval;
